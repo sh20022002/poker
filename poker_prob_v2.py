@@ -21,7 +21,8 @@ pygame.display.set_caption("Texas Hold'em (Scaled UI & Background)")
 
 # Load & scale your background image to fill the window
 # Provide the actual path to your background PNG below
-background_path = r"C:\Users\shmue\projects\python\open_pojects\poker\background.png"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+background_path = os.path.join(BASE_DIR, "background.png")
 try:
     bg_image = pygame.image.load(background_path)
     bg_image = pygame.transform.scale(bg_image, (WIN_WIDTH, WIN_HEIGHT))
@@ -49,134 +50,7 @@ num_players = 2
 # 2. Minimal 7-card evaluator and probability (same as before)
 ################################################################################
 
-RANKS_EVAL = ['2','3','4','5','6','7','8','9','T','J','Q','K','A']
-RANK_TO_VAL = {r:i for i,r in enumerate(RANKS_EVAL, start=2)}
-
-def best_7card_rank(cards7):
-    # (Same simplified ranking logic as before)
-    values = sorted([RANK_TO_VAL[c[0]] for c in cards7], reverse=True)
-    suits = [c[1] for c in cards7]
-    vcount = Counter(values)
-    scount = Counter(suits)
-    flush_suit = None
-    for s in scount:
-        if scount[s]>=5:
-            flush_suit=s
-            break
-    flush_cards = []
-    if flush_suit:
-        flush_cards = sorted([v for v,su in zip(values,suits) if su==flush_suit], reverse=True)
-
-    def top_straight(vals):
-        uniq = sorted(set(vals), reverse=True)
-        if 14 in uniq:
-            uniq.append(1)
-        run=1
-        best=-1
-        for i in range(len(uniq)-1):
-            if uniq[i]-1==uniq[i+1]:
-                run+=1
-                if run>=5:
-                    best = max(best, uniq[i-run+2])
-            else:
-                run=1
-        return best
-
-    straight_top= top_straight(values)
-    flush_str_top= -1
-    if len(flush_cards)>=5:
-        flush_str_top= top_straight(flush_cards)
-
-    # Category approach
-    counts = sorted(vcount.values(), reverse=True)
-    v_by_desc = sorted(vcount, key=lambda v: (vcount[v],v), reverse=True)
-
-    if flush_str_top>0:
-        return 9_00000000 + flush_str_top
-    if counts[0]==4:  # quads
-        fourv= v_by_desc[0]
-        kicker= v_by_desc[1]
-        return 8_00000000 + fourv*100 + kicker
-    if counts[0]==3 and counts[1]==2:  # full house
-        tv= v_by_desc[0]
-        pv= v_by_desc[1]
-        return 7_00000000 + tv*100 + pv
-    if flush_suit:
-        sc=0
-        top5= flush_cards[:5]
-        for v in top5:
-            sc= sc*100+v
-        return 6_00000000 + sc
-    if straight_top>0:
-        return 5_00000000 + straight_top
-    if counts[0]==3:
-        threev= v_by_desc[0]
-        k1= v_by_desc[1]
-        k2= v_by_desc[2]
-        return 4_00000000 + threev*10000 + k1*100 + k2
-    if counts[0]==2 and counts[1]==2:
-        p1= v_by_desc[0]
-        p2= v_by_desc[1]
-        k= v_by_desc[2]
-        if p1<p2: p1,p2=p2,p1
-        return 3_00000000 + p1*10000 + p2*100 + k
-    if counts[0]==2:
-        pv= v_by_desc[0]
-        ks= v_by_desc[1:4]
-        sc= pv*1000000
-        mul=10000
-        for x in ks:
-            sc+= x*mul
-            mul//=100
-        return 2_00000000+sc
-    # high card
-    sc=0
-    top5= v_by_desc[:5]
-    for v in top5:
-        sc= sc*100+v
-    return 1_00000000+sc
-
-def hero_win_probability(hero2, known_comm, opponents, sims=2000):
-    deck= [r+s for r in RANKS_EVAL for s in 'cdhs']
-    used= set(hero2+ known_comm)
-    deck= [c for c in deck if c not in used]
-    need= 5- len(known_comm)
-    if need<0: need=0
-    if need> len(deck):
-        return 0.0
-    from random import sample
-    wins=0
-    ties=0
-    for _ in range(sims):
-        if need>0:
-            draw= sample(deck, need)
-            board= known_comm+ draw
-        else:
-            board= known_comm
-        leftover= [x for x in deck if x not in board]
-        hero7= hero2+ board
-        hero_sc= best_7card_rank(hero7)
-        best_opp= -1
-        eq_opp=0
-        use_deck= leftover[:]
-        if len(use_deck)< opponents*2:
-            continue
-        for o in range(opponents):
-            oc= sample(use_deck,2)
-            for y in oc: use_deck.remove(y)
-            sc= best_7card_rank(oc+ board)
-            if sc> best_opp:
-                best_opp= sc
-                eq_opp=1
-            elif sc== best_opp:
-                eq_opp+=1
-        if hero_sc> best_opp:
-            wins+=1
-        elif hero_sc== best_opp:
-            ties+=1
-    total= sims
-    if total==0: return 0.0
-    return (wins+0.5* ties)/ total
+from poker_eval import RANKS_EVAL, RANK_TO_VAL, best_7card_rank, hero_win_probability
 
 ################################################################################
 # 3. Load a background & define geometry for placeholders / deck region
@@ -232,7 +106,7 @@ def parse_filename(fn):
     suit= parts[4]
     return (suit, rank)
 
-cards_folder= r"C:\Users\shmue\projects\python\open_pojects\poker\cards"  # set your path
+cards_folder= os.path.join(BASE_DIR, "cards")
 all_files= [f for f in os.listdir(cards_folder) if f.lower().endswith(('.png','.svg'))]
 
 card_entries=[]
@@ -244,6 +118,8 @@ for fn in all_files:
         print("Could not load", fn)
         continue
     suit,rank= parse_filename(fn)
+    if suit not in SUIT_ORDER or rank not in RANK_ORDER:
+        continue  # not one of the 52 cards (e.g. a duplicate download)
     card_entries.append((fn, surf, suit, rank))
 
 def card_sort_key(e):
@@ -336,7 +212,7 @@ while running:
         if event.type==pygame.QUIT:
             running=False
         elif event.type==pygame.MOUSEBUTTONDOWN:
-            mx,my= pygame.mouse.get_pos()
+            mx,my= event.pos  # where this click happened
             # plus?
             if plusRect.collidepoint(mx,my):
                 if num_players<10:

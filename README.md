@@ -54,3 +54,17 @@ Below is a screenshot of the running application showing the background image, p
 3. **Install Pygame**:
    ```bash
    pip install pygame
+   ```
+4. **Run** from anywhere (cards and background load from the repository folder):
+   ```bash
+   python poker_prob_v2.py
+   ```
+
+## Tests
+
+The hand evaluator and simulation live in `poker_eval.py`, separate from the Pygame UI:
+
+```bash
+pip install pytest
+pytest
+```
